@@ -29,7 +29,8 @@ public record UsuarioRequest(
         @Pattern(regexp = Patrones.CORREO, flags = Pattern.Flag.CASE_INSENSITIVE, message = Patrones.MENSAJE_CORREO)
         String correo,
 
-        @Size(min = 4, max = 10, message = "La contraseña debe tener entre 4 y 10 caracteres.")
+        // Vacia se permite (al editar significa "no cambiar la clave")
+        @Pattern(regexp = "^$|^.{4,10}$", message = "La contraseña debe tener entre 4 y 10 caracteres.")
         String clave,
 
         @Pattern(regexp = "Administrador|Vendedor|Cliente", message = "El tipo debe ser Administrador, Vendedor o Cliente.")

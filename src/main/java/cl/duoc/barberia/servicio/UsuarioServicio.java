@@ -54,9 +54,9 @@ public class UsuarioServicio {
         String tipo = datos.tipo() != null ? datos.tipo() : Usuario.CLIENTE;
         Usuario usuario = new Usuario();
         usuario.setTipo(tipo);
-        usuario.setClave(passwordEncoder.encode(datos.clave()));
         copiarDatos(datos.run(), datos.nombre(), datos.apellidos(), datos.correo(), datos.fechaNacimiento(),
                 datos.region(), datos.comuna(), datos.direccion(), usuario);
+        usuario.setClave(passwordEncoder.encode(datos.clave()));
         return UsuarioResponse.desde(usuarioRepositorio.save(usuario));
     }
 
@@ -65,9 +65,9 @@ public class UsuarioServicio {
     public UsuarioResponse registrar(RegistroRequest datos) {
         Usuario usuario = new Usuario();
         usuario.setTipo(Usuario.CLIENTE);
-        usuario.setClave(passwordEncoder.encode(datos.clave()));
         copiarDatos(datos.run(), datos.nombre(), datos.apellidos(), datos.correo(), datos.fechaNacimiento(),
                 datos.region(), datos.comuna(), datos.direccion(), usuario);
+        usuario.setClave(passwordEncoder.encode(datos.clave()));
         return UsuarioResponse.desde(usuarioRepositorio.save(usuario));
     }
 
