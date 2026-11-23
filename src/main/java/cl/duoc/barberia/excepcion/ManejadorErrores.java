@@ -76,7 +76,7 @@ public class ManejadorErrores {
     /** 403: el usuario esta autenticado pero su rol no le permite hacer esto. */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorRespuesta> accesoDenegado(AccessDeniedException ex, HttpServletRequest request) {
-        return responder(HttpStatus.FORBIDDEN, "No tienes permiso para realizar esta acción", request, null);
+        return responder(HttpStatus.FORBIDDEN, "No tienes permiso para realizar esta acción.", request, null);
     }
 
     /** 404. */
