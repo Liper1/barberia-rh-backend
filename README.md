@@ -180,6 +180,7 @@ Las pruebas usan H2 en memoria (perfil `test`), así que **no necesitan MySQL en
   cantidad 0, producto inexistente, cambio de estado y boleta ajena.
 - `UsuarioServicioTest` (Mockito): RUN inválido, correo duplicado, registro con clave cifrada, cliente que intenta cambiar su tipo o editar a otro.
 - `ValidadorRunTest`: RUN válidos e inválidos.
+- `JwtServicioTest`: firma HS256 y que un refresh token no sirva como access token (ni al revés).
 - `AuthYPermisosIntegracionTest` (MockMvc): login correcto e incorrecto, 401 sin token, 403 del vendedor al crear un servicio,
   admin crea un servicio, refresh, compra de un cliente que baja el stock, registro.
 

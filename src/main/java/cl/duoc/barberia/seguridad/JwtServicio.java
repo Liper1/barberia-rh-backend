@@ -45,7 +45,7 @@ public class JwtServicio {
                 .claim("uso", USO_ACCESS)
                 .issuedAt(new Date())
                 .expiration(Date.from(Instant.now().plus(duracionAccess)))
-                .signWith(clave)
+                .signWith(clave, Jwts.SIG.HS256)
                 .compact();
     }
 
@@ -55,7 +55,7 @@ public class JwtServicio {
                 .claim("uso", USO_REFRESH)
                 .issuedAt(new Date())
                 .expiration(Date.from(Instant.now().plus(duracionRefresh)))
-                .signWith(clave)
+                .signWith(clave, Jwts.SIG.HS256)
                 .compact();
     }
 
