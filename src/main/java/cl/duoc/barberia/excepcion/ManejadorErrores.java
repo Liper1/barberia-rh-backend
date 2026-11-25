@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -100,6 +101,12 @@ public class ManejadorErrores {
     @ExceptionHandler(ConflictoException.class)
     public ResponseEntity<ErrorRespuesta> conflicto(ConflictoException ex, HttpServletRequest request) {
         return responder(HttpStatus.CONFLICT, ex.getMessage(), request, null);
+    }
+
+    /** 409: otra peticion modifico la misma fila mientras se guardaba (@Version). */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorRespuesta> edicionSimultanea(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+        return responder(HttpStatus.CONFLICT, "El registro fue modificado por otra persona. Recarga y vuelve a intentar.", request, null);
     }
 
     /** 409: la base de datos rechazo el cambio (clave unica o foranea). */

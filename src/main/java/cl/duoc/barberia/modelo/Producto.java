@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.Check;
 
 /**
@@ -58,6 +59,14 @@ public class Producto {
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
 
+    /**
+     * Bloqueo optimista: Hibernate suma 1 en cada UPDATE y revisa que nadie haya
+     * cambiado la fila entre medio. Asi una edicion del panel no pisa el stock que
+     * desconto una compra (y viceversa).
+     */
+    @Version
+    private Long version;
+
     /** Precio que se cobra hoy: el de oferta si existe, si no el normal. */
     public int precioVigente() {
         return precioOferta != null ? precioOferta : precio;
@@ -92,6 +101,9 @@ public class Producto {
 
     public String getImagen() { return imagen; }
     public void setImagen(String imagen) { this.imagen = imagen; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public Categoria getCategoria() { return categoria; }
     public void setCategoria(Categoria categoria) { this.categoria = categoria; }

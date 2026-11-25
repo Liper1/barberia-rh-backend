@@ -19,6 +19,7 @@ public record ProductoRequest(
         String nombre,
 
         @NotBlank(message = "La categoría es obligatoria.")
+        @Size(max = 50, message = "La categoría puede tener hasta 50 caracteres.")
         String categoria,
 
         @Size(max = 500, message = "La descripción puede tener hasta 500 caracteres.")
@@ -44,5 +45,8 @@ public record ProductoRequest(
         Integer stockCritico,
 
         @Size(max = 255, message = "La ruta de la imagen puede tener hasta 255 caracteres.")
-        String imagen) {
+        String imagen,
+
+        // Opcional: la version que el panel leyo. Si no coincide con la actual, el PUT responde 409.
+        Long version) {
 }

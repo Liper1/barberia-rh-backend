@@ -51,15 +51,23 @@ public class ProductoServicio {
         return ProductoResponse.desde(productoRepositorio.save(producto));
     }
 
+    /** Mensaje cuando dos personas editan el mismo servicio a la vez. */
+    public static final String MENSAJE_EDITADO = "El servicio fue modificado por otra persona. Recarga y vuelve a intentar.";
+
     @Transactional
     public ProductoResponse actualizar(Long id, ProductoRequest datos) {
         Producto producto = buscar(id);
+        if (datos.version() != null && !datos.version().equals(producto.getVersion())) {
+            throw new ConflictoException(MENSAJE_EDITADO);
+        }
         String codigo = datos.codigo().trim().toUpperCase();
         if (productoRepositorio.existsByCodigoIgnoreCaseAndIdNot(codigo, id)) {
             throw new ConflictoException("Ya existe un servicio con el código " + codigo + ".");
         }
         producto.setCodigo(codigo);
         copiarDatos(datos, producto);
+        // flush para que la respuesta traiga la version nueva (y para detectar choques aqui mismo)
+        productoRepositorio.flush();
         return ProductoResponse.desde(producto);
     }
 
