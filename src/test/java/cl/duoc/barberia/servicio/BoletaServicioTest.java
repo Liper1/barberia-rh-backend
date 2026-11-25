@@ -79,7 +79,7 @@ class BoletaServicioTest {
         assertEquals(8990, boleta.items().get(1).precio(), "debe cobrar el precio de oferta");
         assertEquals(8, corte.getStock());
         assertEquals(1, corteBarba.getStock());
-        assertEquals(10003, boleta.numero());
+        assertEquals(10100, boleta.numero(), "numero = 10000 + id");
     }
 
     @Test
@@ -175,7 +175,6 @@ class BoletaServicioTest {
     private void prepararCompra() {
         when(usuarioRepositorio.findById(3L)).thenReturn(Optional.of(cliente));
         when(productoRepositorio.buscarParaActualizarStock(1L)).thenReturn(Optional.of(corte));
-        when(boletaRepositorio.buscarUltimoNumero()).thenReturn(10002);
         when(boletaRepositorio.save(any(Boleta.class))).thenAnswer(invocacion -> {
             Boleta boleta = invocacion.getArgument(0);
             boleta.setId(100L);

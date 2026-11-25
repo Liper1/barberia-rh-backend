@@ -1,5 +1,6 @@
 package cl.duoc.barberia.controlador;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -167,12 +168,14 @@ class AuthYPermisosIntegracionTest {
                  "items": [{"productoId": 1, "cantidad": 2}],
                  "tarjeta": "4111111111111111"}
                 """;
-        mockMvc.perform(post("/api/v1/boletas").header("Authorization", "Bearer " + token)
+        String respuesta = mockMvc.perform(post("/api/v1/boletas").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(compra))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado", is("Pagada")))
                 .andExpect(jsonPath("$.total", is(10000)))
-                .andExpect(jsonPath("$.numero", is(10003)));
+                .andReturn().getResponse().getContentAsString();
+        JsonNode boleta = objectMapper.readTree(respuesta);
+        assertEquals(10000 + boleta.get("id").asInt(), boleta.get("numero").asInt());
 
         mockMvc.perform(get("/api/v1/productos/1"))
                 .andExpect(jsonPath("$.stock", is(38)));

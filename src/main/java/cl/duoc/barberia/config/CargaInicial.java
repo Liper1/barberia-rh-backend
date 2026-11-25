@@ -110,7 +110,6 @@ public class CargaInicial implements CommandLineRunner {
         int cantidadBoletas = 0;
         for (JsonNode nodo : raiz.get("ordenes")) {
             Boleta boleta = new Boleta();
-            boleta.setNumero(nodo.get("numero").asInt());
             boleta.setFecha(LocalDate.parse(nodo.get("fecha").asText()));
             boleta.setUsuario(usuarios.get(nodo.get("usuarioId").asText()));
             boleta.setEstado(nodo.get("estado").asText());
@@ -134,7 +133,9 @@ public class CargaInicial implements CommandLineRunner {
                 boleta.agregarDetalle(new DetalleBoleta(producto, item.get("nombre").asText(),
                         item.get("precio").asInt(), item.get("cantidad").asInt()));
             }
-            boletaRepositorio.save(boleta);
+            // Mismo criterio que una compra nueva: numero = 10000 + id (en una base vacia, 10001 y 10002 como en el JSON)
+            Boleta guardada = boletaRepositorio.save(boleta);
+            guardada.setNumero(Boleta.numeroParaId(guardada.getId()));
             cantidadBoletas++;
         }
 

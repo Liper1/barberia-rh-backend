@@ -32,8 +32,12 @@ public class Boleta {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Numero visible de la boleta (10001, 10002, ...). */
-    @Column(nullable = false, unique = true)
+    /**
+     * Numero visible de la boleta: siempre 10000 + id (10001, 10002, ...).
+     * Se asigna justo despues de insertar, dentro de la misma transaccion; por eso la
+     * columna admite NULL un instante. Al salir del id, dos compras simultaneas nunca chocan.
+     */
+    @Column(unique = true)
     private Integer numero;
 
     @Column(nullable = false)
@@ -59,6 +63,11 @@ public class Boleta {
 
     @OneToMany(mappedBy = "boleta", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetalleBoleta> detalles = new ArrayList<>();
+
+    /** Numero que corresponde a un id: 1 -> 10001. */
+    public static int numeroParaId(Long id) {
+        return Math.toIntExact(10000 + id);
+    }
 
     /** Agrega un detalle y deja enlazados ambos lados de la relacion. */
     public void agregarDetalle(DetalleBoleta detalle) {

@@ -125,7 +125,6 @@ public class BoletaServicio {
             }
         }
 
-        boleta.setNumero(boletaRepositorio.buscarUltimoNumero() + 1);
         boleta.setFecha(LocalDate.now(ZONA_CHILE));
         boleta.setUsuario(usuario);
         boleta.setEstado(aprobada ? Boleta.PAGADA : Boleta.RECHAZADA);
@@ -133,6 +132,8 @@ public class BoletaServicio {
         boleta.setCliente(datos.cliente().aEntidad());
         boleta.setTotal(total);
         Boleta guardada = boletaRepositorio.save(boleta);
+        // El id lo da la base al insertar; el numero sale de el y se guarda al cerrar la transaccion
+        guardada.setNumero(Boleta.numeroParaId(guardada.getId()));
 
         log.info("Boleta {} creada: usuario={}, estado={}, items={}, total={}, {} ms", guardada.getNumero(),
                 usuario.getId(), guardada.getEstado(), cantidades.size(), total, System.currentTimeMillis() - inicio);
