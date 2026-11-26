@@ -41,6 +41,14 @@ public class BoletaServicio {
     private static final Logger log = LoggerFactory.getLogger(BoletaServicio.class);
     private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
 
+    /** Maximo de unidades de un mismo servicio por compra (tambien evita desbordes en el total). */
+    public static final int MAXIMO_POR_SERVICIO = 99;
+
+    public static final String MOTIVO_ADMIN = "Rechazada por el administrador.";
+
+    /** Largo de la columna motivo. */
+    private static final int LARGO_MOTIVO = 255;
+
     private final BoletaRepositorio boletaRepositorio;
     private final ProductoRepositorio productoRepositorio;
     private final UsuarioRepositorio usuarioRepositorio;
@@ -104,7 +112,7 @@ public class BoletaServicio {
             int cantidad = linea.getValue();
             int precio = producto.precioVigente();
             boleta.agregarDetalle(new DetalleBoleta(producto, producto.getNombre(), precio, cantidad));
-            total += precio * cantidad;
+            total = sumarAlTotal(total, precio, cantidad);
             if (producto.getStock() < cantidad) {
                 faltantes.add(producto.getNombre());
             }
@@ -112,7 +120,7 @@ public class BoletaServicio {
 
         String motivo = "";
         if (!faltantes.isEmpty()) {
-            motivo = "No quedan cupos suficientes de: " + String.join(", ", faltantes) + ".";
+            motivo = recortar("No quedan cupos suficientes de: " + String.join(", ", faltantes) + ".");
         } else if (TARJETA_RECHAZADA.equals(tarjeta)) {
             motivo = "El banco rechazó la tarjeta.";
         }
@@ -147,16 +155,13 @@ public class BoletaServicio {
      */
     @Transactional
     public BoletaResponse cambiarEstado(Long id, String nuevoEstado) {
-        Boleta boleta = buscar(id);
+        Boleta boleta = buscarBloqueada(id);
         boolean estabaRechazada = Boleta.RECHAZADA.equals(boleta.getEstado());
         boolean quedaRechazada = Boleta.RECHAZADA.equals(nuevoEstado);
 
         if (!estabaRechazada && quedaRechazada) {
-            Map<Long, Producto> productos = bloquearProductos(idsDeProductos(boleta));
-            for (DetalleBoleta detalle : boleta.getDetalles()) {
-                Producto producto = productos.get(detalle.getProducto().getId());
-                producto.setStock(producto.getStock() + detalle.getCantidad());
-            }
+            devolverStock(boleta);
+            boleta.setMotivo(MOTIVO_ADMIN);
         }
         if (estabaRechazada && !quedaRechazada) {
             Map<Long, Producto> productos = bloquearProductos(idsDeProductos(boleta));
@@ -182,10 +187,26 @@ public class BoletaServicio {
         return BoletaResponse.desde(boleta);
     }
 
-    /** Borra la boleta y sus detalles (no mueve stock, igual que el frontend). */
+    /**
+     * Borra la boleta y sus detalles. Si no estaba Rechazada, sus cupos estaban
+     * descontados, asi que se devuelven al stock.
+     */
     @Transactional
     public void eliminar(Long id) {
-        boletaRepositorio.delete(buscar(id));
+        Boleta boleta = buscarBloqueada(id);
+        if (!Boleta.RECHAZADA.equals(boleta.getEstado())) {
+            devolverStock(boleta);
+        }
+        boletaRepositorio.delete(boleta);
+        log.info("Boleta {} eliminada (estado {})", boleta.getNumero(), boleta.getEstado());
+    }
+
+    private void devolverStock(Boleta boleta) {
+        Map<Long, Producto> productos = bloquearProductos(idsDeProductos(boleta));
+        for (DetalleBoleta detalle : boleta.getDetalles()) {
+            Producto producto = productos.get(detalle.getProducto().getId());
+            producto.setStock(producto.getStock() + detalle.getCantidad());
+        }
     }
 
     /** Valida cada item y junta las cantidades si el mismo producto viene dos veces. */
@@ -201,9 +222,33 @@ public class BoletaServicio {
             if (item.cantidad() == null || item.cantidad() <= 0) {
                 throw new ReglaNegocioException("items", "La cantidad de cada servicio debe ser mayor a 0.");
             }
-            cantidades.merge(item.productoId(), item.cantidad(), Integer::sum);
+            int anterior = cantidades.getOrDefault(item.productoId(), 0);
+            int suma;
+            try {
+                suma = Math.addExact(anterior, item.cantidad());
+            } catch (ArithmeticException e) {
+                suma = Integer.MAX_VALUE;
+            }
+            if (suma > MAXIMO_POR_SERVICIO) {
+                throw new ReglaNegocioException("items",
+                        "Se pueden comprar hasta " + MAXIMO_POR_SERVICIO + " unidades de cada servicio.");
+            }
+            cantidades.put(item.productoId(), suma);
         }
         return cantidades;
+    }
+
+    /** total + precio * cantidad, con 400 si el resultado no cabe en un int. */
+    private int sumarAlTotal(int total, int precio, int cantidad) {
+        try {
+            return Math.addExact(total, Math.multiplyExact(precio, cantidad));
+        } catch (ArithmeticException e) {
+            throw new ReglaNegocioException("items", "El total de la compra es demasiado grande.");
+        }
+    }
+
+    private String recortar(String texto) {
+        return texto.length() <= LARGO_MOTIVO ? texto : texto.substring(0, LARGO_MOTIVO - 3) + "...";
     }
 
     /**
@@ -224,6 +269,11 @@ public class BoletaServicio {
 
     private List<Long> idsDeProductos(Boleta boleta) {
         return boleta.getDetalles().stream().map(d -> d.getProducto().getId()).toList();
+    }
+
+    private Boleta buscarBloqueada(Long id) {
+        return boletaRepositorio.buscarParaActualizar(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la boleta con id " + id + "."));
     }
 
     private Boleta buscar(Long id) {

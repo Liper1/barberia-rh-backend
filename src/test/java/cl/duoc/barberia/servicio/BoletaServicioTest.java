@@ -128,6 +128,33 @@ class BoletaServicioTest {
     }
 
     @Test
+    void cantidadesGigantesDelMismoProductoNoDesbordan() {
+        ReglaNegocioException error = assertThrows(ReglaNegocioException.class, () -> boletaServicio.crear(
+                compra(TARJETA_OK, new ItemBoletaRequest(1L, Integer.MAX_VALUE), new ItemBoletaRequest(1L, Integer.MAX_VALUE)),
+                sesionCliente));
+        assertEquals("items", error.getCampo());
+        verify(boletaRepositorio, never()).save(any());
+    }
+
+    @Test
+    void masDe99UnidadesSumandoItemsEsRechazado() {
+        assertThrows(ReglaNegocioException.class, () -> boletaServicio.crear(
+                compra(TARJETA_OK, new ItemBoletaRequest(1L, 60), new ItemBoletaRequest(1L, 40)), sesionCliente));
+    }
+
+    @Test
+    void motivoLargoSeRecortaA255() {
+        prepararCompra();
+        corte.setNombre("X".repeat(300));
+        corte.setStock(0);
+
+        BoletaResponse boleta = boletaServicio.crear(compra(TARJETA_OK, new ItemBoletaRequest(1L, 1)), sesionCliente);
+
+        assertEquals(Boleta.RECHAZADA, boleta.estado());
+        assertEquals(255, boleta.motivo().length());
+    }
+
+    @Test
     void productoInexistenteLanza404() {
         when(usuarioRepositorio.findById(3L)).thenReturn(Optional.of(cliente));
         when(productoRepositorio.buscarParaActualizarStock(99L)).thenReturn(Optional.empty());
@@ -140,19 +167,57 @@ class BoletaServicioTest {
     @Test
     void pasarARechazadaDevuelveElStock() {
         Boleta boleta = boletaGuardada(Boleta.PAGADA, corte, 4);
-        when(boletaRepositorio.findById(50L)).thenReturn(Optional.of(boleta));
+        when(boletaRepositorio.buscarParaActualizar(50L)).thenReturn(Optional.of(boleta));
         when(productoRepositorio.buscarParaActualizarStock(1L)).thenReturn(Optional.of(corte));
 
         boletaServicio.cambiarEstado(50L, Boleta.RECHAZADA);
 
         assertEquals(14, corte.getStock());
         assertEquals(Boleta.RECHAZADA, boleta.getEstado());
+        assertEquals(BoletaServicio.MOTIVO_ADMIN, boleta.getMotivo());
+    }
+
+    @Test
+    void salirDeRechazadaConStockSuficienteVuelveADescontar() {
+        Boleta boleta = boletaGuardada(Boleta.RECHAZADA, corte, 4);
+        boleta.setMotivo("El banco rechazó la tarjeta.");
+        when(boletaRepositorio.buscarParaActualizar(50L)).thenReturn(Optional.of(boleta));
+        when(productoRepositorio.buscarParaActualizarStock(1L)).thenReturn(Optional.of(corte));
+
+        BoletaResponse respuesta = boletaServicio.cambiarEstado(50L, Boleta.PAGADA);
+
+        assertEquals(6, corte.getStock());
+        assertEquals(Boleta.PAGADA, respuesta.estado());
+        assertEquals("", respuesta.motivo());
+    }
+
+    @Test
+    void eliminarBoletaPagadaDevuelveElStock() {
+        Boleta boleta = boletaGuardada(Boleta.PAGADA, corte, 3);
+        when(boletaRepositorio.buscarParaActualizar(50L)).thenReturn(Optional.of(boleta));
+        when(productoRepositorio.buscarParaActualizarStock(1L)).thenReturn(Optional.of(corte));
+
+        boletaServicio.eliminar(50L);
+
+        assertEquals(13, corte.getStock());
+        verify(boletaRepositorio).delete(boleta);
+    }
+
+    @Test
+    void eliminarBoletaRechazadaNoTocaElStock() {
+        Boleta boleta = boletaGuardada(Boleta.RECHAZADA, corte, 3);
+        when(boletaRepositorio.buscarParaActualizar(50L)).thenReturn(Optional.of(boleta));
+
+        boletaServicio.eliminar(50L);
+
+        assertEquals(10, corte.getStock());
+        verify(productoRepositorio, never()).buscarParaActualizarStock(any());
     }
 
     @Test
     void reactivarSinStockSuficienteDaConflicto() {
         Boleta boleta = boletaGuardada(Boleta.RECHAZADA, corteBarba, 5);
-        when(boletaRepositorio.findById(50L)).thenReturn(Optional.of(boleta));
+        when(boletaRepositorio.buscarParaActualizar(50L)).thenReturn(Optional.of(boleta));
         when(productoRepositorio.buscarParaActualizarStock(3L)).thenReturn(Optional.of(corteBarba));
 
         assertThrows(ConflictoException.class, () -> boletaServicio.cambiarEstado(50L, Boleta.PAGADA));

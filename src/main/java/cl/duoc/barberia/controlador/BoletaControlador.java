@@ -56,7 +56,7 @@ public class BoletaControlador {
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'CLIENTE')")
     @Operation(summary = "Registra una compra (Cliente o Administrador)",
-            description = "Valida stock, calcula precios y total en el servidor y descuenta el stock. "
+            description = "Valida stock, calcula precios y total en el servidor y descuenta el stock. Máximo 99 unidades por servicio. "
                     + "Si falta stock o la tarjeta es 4000000000000002, la boleta se guarda como Rechazada con su motivo "
                     + "y no se descuenta nada (igual que el checkout del frontend). Responde 201 en ambos casos.")
     public ResponseEntity<BoletaResponse> crear(@Valid @RequestBody BoletaRequest datos,
@@ -68,14 +68,16 @@ public class BoletaControlador {
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Cambia el estado de una boleta (Administrador)",
-            description = "Pasar a Rechazada devuelve el stock; salir de Rechazada lo vuelve a descontar (409 si no alcanza).")
+            description = "Pasar a Rechazada devuelve el stock y deja el motivo 'Rechazada por el administrador.'; "
+                    + "salir de Rechazada lo vuelve a descontar (409 si no alcanza) y limpia el motivo.")
     public BoletaResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoBoletaRequest datos) {
         return boletaServicio.cambiarEstado(id, datos.estado());
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Elimina una boleta y su detalle (Administrador)")
+    @Operation(summary = "Elimina una boleta y su detalle (Administrador)",
+            description = "Si la boleta no estaba Rechazada, devuelve sus cupos al stock.")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         boletaServicio.eliminar(id);
         return ResponseEntity.noContent().build();

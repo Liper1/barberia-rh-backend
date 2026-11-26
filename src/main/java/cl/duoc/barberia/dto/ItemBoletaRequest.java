@@ -1,5 +1,6 @@
 package cl.duoc.barberia.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
@@ -13,5 +14,6 @@ public record ItemBoletaRequest(
 
         @NotNull(message = "La cantidad es obligatoria.")
         @Min(value = 1, message = "La cantidad debe ser mayor a 0.")
+        @Max(value = 99, message = "Se pueden comprar hasta 99 unidades de cada servicio.")
         Integer cantidad) {
 }
