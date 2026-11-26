@@ -31,9 +31,9 @@ class JwtServicioTest {
     @Test
     void noSeConfundenAccessYRefresh() {
         String access = jwtServicio.crearAccessToken(admin);
-        String refresh = jwtServicio.crearRefreshToken(admin);
+        String refresh = jwtServicio.crearRefreshToken(admin, 4);
         assertThrows(JwtException.class, () -> jwtServicio.leerRefreshToken(access));
         assertThrows(JwtException.class, () -> jwtServicio.leerAccessToken(refresh));
-        assertEquals(1L, jwtServicio.leerRefreshToken(refresh));
+        assertEquals(new JwtServicio.DatosRefresh(1L, 4), jwtServicio.leerRefreshToken(refresh));
     }
 }

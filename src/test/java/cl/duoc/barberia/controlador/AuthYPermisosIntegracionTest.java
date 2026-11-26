@@ -1,6 +1,7 @@
 package cl.duoc.barberia.controlador;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -8,6 +9,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -215,6 +218,55 @@ class AuthYPermisosIntegracionTest {
                 .andExpect(jsonPath("$.mensaje", is("El token no es de tipo refresh.")));
     }
 
+    @Test
+    void refreshRotaYElAnteriorDejaDeServir() throws Exception {
+        String refresh = login("cliente@gmail.com", "cliente1").get("refreshToken").asText();
+
+        JsonNode nuevo = objectMapper.readTree(refrescar(refresh)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        String refreshNuevo = nuevo.get("refreshToken").asText();
+        assertNotEquals(refresh, refreshNuevo, "la rotacion debe entregar otro refresh token");
+
+        refrescar(refresh)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.mensaje", is("La sesión ya no es válida. Inicia sesión de nuevo.")));
+        refrescar(refreshNuevo).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutInvalidaElRefreshToken() throws Exception {
+        JsonNode sesion = login("cliente@gmail.com", "cliente1");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + sesion.get("accessToken").asText()))
+                .andExpect(status().isNoContent());
+
+        refrescar(sesion.get("refreshToken").asText()).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutSinTokenDa401() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/logout")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cambiarLaClaveInvalidaElRefreshAnterior() throws Exception {
+        JsonNode sesion = login("cliente@gmail.com", "cliente1");
+        long id = sesion.get("usuario").get("id").asLong();
+        String perfil = """
+                {"run": "111111111", "nombre": "Matías", "apellidos": "González Rojas", "correo": "cliente@gmail.com",
+                 "clave": "nueva1", "region": "Valparaíso", "comuna": "Viña del Mar", "direccion": "Calle 5 Norte 220"}
+                """;
+        mockMvc.perform(put("/api/v1/usuarios/" + id)
+                        .header("Authorization", "Bearer " + sesion.get("accessToken").asText())
+                        .contentType(MediaType.APPLICATION_JSON).content(perfil))
+                .andExpect(status().isOk());
+
+        refrescar(sesion.get("refreshToken").asText()).andExpect(status().isUnauthorized());
+        login("cliente@gmail.com", "nueva1");
+    }
+
     // ---------- registro ----------
 
     @Test
@@ -250,6 +302,11 @@ class AuthYPermisosIntegracionTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(respuesta);
+    }
+
+    private ResultActions refrescar(String refreshToken) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\": \"" + refreshToken + "\"}"));
     }
 
     private long buscarIdBoletaPorNumero(int numero) throws Exception {

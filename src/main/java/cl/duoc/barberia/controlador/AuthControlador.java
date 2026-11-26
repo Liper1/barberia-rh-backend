@@ -46,7 +46,9 @@ public class AuthControlador {
     @PostMapping("/refresh")
     @SecurityRequirements
     @Operation(summary = "Renueva el accessToken (público)",
-            description = "Recibe el refreshToken y entrega un accessToken nuevo. 401 si el token no es de tipo refresh o venció.")
+            description = "Recibe el refreshToken y entrega un accessToken nuevo y un refreshToken NUEVO (rotación): "
+                    + "el refreshToken usado deja de servir. 401 si venció, no es de tipo refresh, ya fue usado, "
+                    + "o hubo logout o cambio de clave.")
     public TokenResponse refrescar(@Valid @RequestBody RefreshRequest datos) {
         return authServicio.refrescar(datos.refreshToken());
     }
@@ -58,6 +60,15 @@ public class AuthControlador {
     public ResponseEntity<UsuarioResponse> registrar(@Valid @RequestBody RegistroRequest datos) {
         UsuarioResponse creado = usuarioServicio.registrar(datos);
         return ResponseEntity.created(URI.create("/api/v1/usuarios/" + creado.id())).body(creado);
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "Cierra la sesión (cualquier usuario con token)",
+            description = "Invalida todos los refresh token del usuario del accessToken. Responde 204. "
+                    + "El accessToken sigue sirviendo hasta que venza (15 min): el frontend debe borrarlo.")
+    public ResponseEntity<Void> logout(@Parameter(hidden = true) @AuthenticationPrincipal UsuarioSesion sesion) {
+        authServicio.cerrarSesion(sesion);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/yo")

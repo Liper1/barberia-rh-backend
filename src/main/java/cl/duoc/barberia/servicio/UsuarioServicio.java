@@ -83,6 +83,8 @@ public class UsuarioServicio {
                 datos.region(), datos.comuna(), datos.direccion(), usuario);
         if (datos.clave() != null && !datos.clave().isBlank()) {
             usuario.setClave(passwordEncoder.encode(datos.clave()));
+            // Al cambiar la clave se cierran las demas sesiones: los refresh token anteriores dejan de servir
+            usuario.setVersionToken(usuario.getVersionToken() + 1);
         }
         if (sesion.esAdmin() && datos.tipo() != null) {
             usuario.setTipo(datos.tipo());

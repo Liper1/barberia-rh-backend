@@ -6,8 +6,11 @@ import cl.duoc.barberia.dto.UsuarioResponse;
 import cl.duoc.barberia.modelo.Usuario;
 import cl.duoc.barberia.repositorio.UsuarioRepositorio;
 import cl.duoc.barberia.seguridad.JwtServicio;
+import cl.duoc.barberia.seguridad.JwtServicio.DatosRefresh;
 import cl.duoc.barberia.seguridad.UsuarioSesion;
 import io.jsonwebtoken.JwtException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthServicio {
+
+    public static final String MENSAJE_SESION_INVALIDA = "La sesión ya no es válida. Inicia sesión de nuevo.";
+
+    private static final Logger log = LoggerFactory.getLogger(AuthServicio.class);
 
     private final UsuarioRepositorio usuarioRepositorio;
     private final PasswordEncoder passwordEncoder;
@@ -36,22 +43,39 @@ public class AuthServicio {
             throw new BadCredentialsException("Correo o contraseña incorrectos.");
         }
         UsuarioSesion sesion = UsuarioSesion.desde(usuario);
-        return new TokenResponse(jwtServicio.crearAccessToken(sesion), jwtServicio.crearRefreshToken(sesion), "Bearer",
+        return new TokenResponse(jwtServicio.crearAccessToken(sesion),
+                jwtServicio.crearRefreshToken(sesion, usuario.getVersionToken()), "Bearer",
                 jwtServicio.segundosAccess(), UsuarioResponse.desde(usuario));
     }
 
     /**
-     * Entrega un access token nuevo a partir de un refresh token valido.
-     * Se vuelve a leer el usuario de la base, asi un usuario borrado no puede renovar
-     * y un cambio de tipo se refleja en el token nuevo.
+     * Entrega un access token nuevo y un refresh token NUEVO (rotacion).
+     * El refresh usado queda invalido: se sube versionToken en la base solo si todavia
+     * coincide con el del token (UPDATE condicional), asi dos usos del mismo refresh
+     * al mismo tiempo no pueden ganar ambos.
+     * Tambien se rechaza si hubo logout o cambio de clave despues de emitirlo.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public TokenResponse refrescar(String refreshToken) {
-        Long id = jwtServicio.leerRefreshToken(refreshToken);
-        Usuario usuario = usuarioRepositorio.findById(id)
+        DatosRefresh datos = jwtServicio.leerRefreshToken(refreshToken);
+        Usuario usuario = usuarioRepositorio.findById(datos.usuarioId())
                 .orElseThrow(() -> new JwtException("El usuario del token ya no existe."));
+        if (usuarioRepositorio.rotarVersionToken(usuario.getId(), datos.versionToken()) == 0) {
+            throw new JwtException(MENSAJE_SESION_INVALIDA);
+        }
         UsuarioSesion sesion = UsuarioSesion.desde(usuario);
-        return new TokenResponse(jwtServicio.crearAccessToken(sesion), refreshToken, "Bearer",
+        return new TokenResponse(jwtServicio.crearAccessToken(sesion),
+                jwtServicio.crearRefreshToken(sesion, datos.versionToken() + 1), "Bearer",
                 jwtServicio.segundosAccess(), UsuarioResponse.desde(usuario));
+    }
+
+    /**
+     * Cierra la sesion: invalida todos los refresh token del usuario.
+     * El access token sigue sirviendo hasta que venza (maximo 15 minutos), porque no se guarda en la base.
+     */
+    @Transactional
+    public void cerrarSesion(UsuarioSesion sesion) {
+        usuarioRepositorio.invalidarTokens(sesion.id());
+        log.info("Logout: usuario {} cerro sesion y sus refresh token quedaron invalidos", sesion.id());
     }
 }

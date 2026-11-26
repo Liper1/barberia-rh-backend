@@ -57,6 +57,13 @@ public class Usuario {
     @Column(nullable = false, length = 300)
     private String direccion;
 
+    /**
+     * Version de los refresh token del usuario. Cada refresh token lleva la version con
+     * que se emitio; al subirla (logout, cambio de clave o renovacion) los anteriores dejan de servir.
+     */
+    @Column(name = "version_token", nullable = false)
+    private int versionToken = 0;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -89,4 +96,7 @@ public class Usuario {
 
     public String getDireccion() { return direccion; }
     public void setDireccion(String direccion) { this.direccion = direccion; }
+
+    public int getVersionToken() { return versionToken; }
+    public void setVersionToken(int versionToken) { this.versionToken = versionToken; }
 }

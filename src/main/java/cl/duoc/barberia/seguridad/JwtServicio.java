@@ -17,12 +17,18 @@ import org.springframework.stereotype.Service;
  * - access token: dura pocos minutos y se manda en cada peticion (Authorization: Bearer ...).
  * - refresh token: dura dias y solo sirve para pedir un access token nuevo.
  * El claim "uso" dice de que tipo es, para que no se pueda usar uno en lugar del otro.
+ * El refresh token ademas lleva "ver" (versionToken del usuario): si en la base cambio
+ * (logout, cambio de clave o rotacion), el refresh deja de servir.
  */
 @Service
 public class JwtServicio {
 
     public static final String USO_ACCESS = "access";
     public static final String USO_REFRESH = "refresh";
+
+    /** Datos que trae un refresh token valido. */
+    public record DatosRefresh(Long usuarioId, int versionToken) {
+    }
 
     private final SecretKey clave;
     private final Duration duracionAccess;
@@ -49,10 +55,11 @@ public class JwtServicio {
                 .compact();
     }
 
-    public String crearRefreshToken(UsuarioSesion usuario) {
+    public String crearRefreshToken(UsuarioSesion usuario, int versionToken) {
         return Jwts.builder()
                 .subject(String.valueOf(usuario.id()))
                 .claim("uso", USO_REFRESH)
+                .claim("ver", versionToken)
                 .issuedAt(new Date())
                 .expiration(Date.from(Instant.now().plus(duracionRefresh)))
                 .signWith(clave, Jwts.SIG.HS256)
@@ -66,9 +73,14 @@ public class JwtServicio {
                 claims.get("tipo", String.class));
     }
 
-    /** Valida un refresh token y devuelve el id del usuario. */
-    public Long leerRefreshToken(String token) {
-        return Long.valueOf(leer(token, USO_REFRESH).getSubject());
+    /** Valida un refresh token y devuelve el id del usuario y la version con que se emitio. */
+    public DatosRefresh leerRefreshToken(String token) {
+        Claims claims = leer(token, USO_REFRESH);
+        Integer version = claims.get("ver", Integer.class);
+        if (version == null) {
+            throw new JwtException("Token inválido o expirado.");
+        }
+        return new DatosRefresh(Long.valueOf(claims.getSubject()), version);
     }
 
     public long segundosAccess() {
