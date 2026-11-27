@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import javax.crypto.SecretKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,14 @@ public class JwtServicio {
     public static final String USO_ACCESS = "access";
     public static final String USO_REFRESH = "refresh";
 
+    /**
+     * Clave usada cuando no se define JWT_SECRETO, para que el proyecto corra sin configurar nada.
+     * Es publica (esta en el repositorio): cualquiera podria firmar tokens con ella.
+     */
+    static final String SECRETO_DESARROLLO = "clave-de-desarrollo-barberia-rh-duoc-2026-no-usar-en-produccion-123456";
+
+    private static final Logger log = LoggerFactory.getLogger(JwtServicio.class);
+
     /** Datos que trae un refresh token valido. */
     public record DatosRefresh(Long usuarioId, int versionToken) {
     }
@@ -37,6 +47,12 @@ public class JwtServicio {
     public JwtServicio(@Value("${jwt.secreto}") String secreto,
                        @Value("${jwt.minutos-access}") long minutosAccess,
                        @Value("${jwt.dias-refresh}") long diasRefresh) {
+        if (secreto == null || secreto.isBlank() || secreto.equals(SECRETO_DESARROLLO)) {
+            log.warn("JWT: se esta usando la clave de DESARROLLO que viene en el repositorio. "
+                    + "Cualquiera puede firmar tokens con ella. Define la variable de entorno JWT_SECRETO "
+                    + "(32 caracteres o mas) antes de publicar la API.");
+            secreto = SECRETO_DESARROLLO;
+        }
         // Lanza WeakKeyException si la clave tiene menos de 256 bits (32 bytes)
         this.clave = Keys.hmacShaKeyFor(secreto.getBytes(StandardCharsets.UTF_8));
         this.duracionAccess = Duration.ofMinutes(minutosAccess);
