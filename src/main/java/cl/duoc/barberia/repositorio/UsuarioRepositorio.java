@@ -19,6 +19,8 @@ public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
 
     boolean existsByRunAndIdNot(String run, Long id);
 
+    long countByTipo(String tipo);
+
     /**
      * Sube versionToken solo si todavia vale versionActual. Devuelve las filas cambiadas:
      * 1 = el refresh token era el vigente; 0 = ya habia sido usado o revocado.

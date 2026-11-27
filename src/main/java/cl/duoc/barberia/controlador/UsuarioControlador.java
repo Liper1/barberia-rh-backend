@@ -59,7 +59,8 @@ public class UsuarioControlador {
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'CLIENTE')")
     @Operation(summary = "Edita un usuario (Administrador, o el Cliente dueño del perfil)",
-            description = "Si la clave viene vacía se mantiene la actual. Solo un Administrador puede cambiar el tipo.")
+            description = "Si la clave viene vacía se mantiene la actual (si cambia, se invalidan los refresh token del usuario). "
+                    + "Solo un Administrador puede cambiar el tipo; 409 si intenta cambiar el suyo o dejar el sistema sin Administradores.")
     public UsuarioResponse actualizar(@PathVariable Long id, @Valid @RequestBody UsuarioRequest datos,
                                       @Parameter(hidden = true) @AuthenticationPrincipal UsuarioSesion sesion) {
         return usuarioServicio.actualizar(id, datos, sesion);
@@ -68,7 +69,8 @@ public class UsuarioControlador {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Elimina un usuario sin boletas (Administrador)",
-            description = "Responde 409 si el usuario tiene boletas o si intentas eliminar tu propia cuenta.")
+            description = "Responde 409 si el usuario tiene boletas, si intentas eliminar tu propia cuenta "
+                    + "o si es el último Administrador.")
     public ResponseEntity<Void> eliminar(@PathVariable Long id, @Parameter(hidden = true) @AuthenticationPrincipal UsuarioSesion sesion) {
         usuarioServicio.eliminar(id, sesion);
         return ResponseEntity.noContent().build();

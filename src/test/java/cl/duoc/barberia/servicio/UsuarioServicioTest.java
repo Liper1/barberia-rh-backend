@@ -109,6 +109,49 @@ class UsuarioServicioTest {
         verify(usuarioRepositorio, never()).delete(any());
     }
 
+    @Test
+    void adminNoPuedeCambiarSuPropioTipo() {
+        Usuario admin = new Usuario();
+        admin.setId(1L);
+        admin.setTipo(Usuario.ADMINISTRADOR);
+        when(usuarioRepositorio.findById(1L)).thenReturn(Optional.of(admin));
+        UsuarioSesion sesion = new UsuarioSesion(1L, "admin@duoc.cl", Usuario.ADMINISTRADOR);
+
+        assertThrows(ConflictoException.class, () -> usuarioServicio.actualizar(1L, edicion(Usuario.CLIENTE), sesion));
+        assertEquals(Usuario.ADMINISTRADOR, admin.getTipo());
+    }
+
+    @Test
+    void noSePuedeDejarElSistemaSinAdministradores() {
+        // Caso real: un admin ya degradado cuyo access token todavia dice Administrador (dura 15 min)
+        Usuario ultimoAdmin = new Usuario();
+        ultimoAdmin.setId(1L);
+        ultimoAdmin.setTipo(Usuario.ADMINISTRADOR);
+        when(usuarioRepositorio.findById(1L)).thenReturn(Optional.of(ultimoAdmin));
+        when(usuarioRepositorio.countByTipo(Usuario.ADMINISTRADOR)).thenReturn(1L);
+        UsuarioSesion otro = new UsuarioSesion(5L, "otro@duoc.cl", Usuario.ADMINISTRADOR);
+
+        assertThrows(ConflictoException.class, () -> usuarioServicio.actualizar(1L, edicion(Usuario.VENDEDOR), otro));
+        assertThrows(ConflictoException.class, () -> usuarioServicio.eliminar(1L, otro));
+        verify(usuarioRepositorio, never()).delete(any());
+    }
+
+    @Test
+    void cambiarLaClaveSubeLaVersionDeTokens() {
+        Usuario guardado = new Usuario();
+        guardado.setId(3L);
+        guardado.setTipo(Usuario.CLIENTE);
+        when(usuarioRepositorio.findById(3L)).thenReturn(Optional.of(guardado));
+        when(passwordEncoder.encode("nueva1")).thenReturn("hash");
+        UsuarioSesion sesion = new UsuarioSesion(3L, "cliente@gmail.com", Usuario.CLIENTE);
+        UsuarioRequest conClave = new UsuarioRequest("111111111", "Matías", "González Rojas", "cliente@gmail.com",
+                "nueva1", null, null, "Valparaíso", "Viña del Mar", "Calle 5 Norte 220");
+
+        usuarioServicio.actualizar(3L, conClave, sesion);
+
+        assertEquals(1, guardado.getVersionToken());
+    }
+
     private RegistroRequest registro(String run, String correo) {
         return new RegistroRequest(run, "Nuevo", "Cliente Prueba", correo, "clave1", null,
                 "Región Metropolitana", "Santiago", "Calle 123");

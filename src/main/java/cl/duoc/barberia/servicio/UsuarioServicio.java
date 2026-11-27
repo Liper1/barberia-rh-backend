@@ -79,6 +79,9 @@ public class UsuarioServicio {
     public UsuarioResponse actualizar(Long id, UsuarioRequest datos, UsuarioSesion sesion) {
         verificarAdminOMismoUsuario(id, sesion);
         Usuario usuario = buscar(id);
+        if (sesion.esAdmin() && datos.tipo() != null && !datos.tipo().equals(usuario.getTipo())) {
+            verificarCambioDeTipo(usuario, sesion);
+        }
         copiarDatos(datos.run(), datos.nombre(), datos.apellidos(), datos.correo(), datos.fechaNacimiento(),
                 datos.region(), datos.comuna(), datos.direccion(), usuario);
         if (datos.clave() != null && !datos.clave().isBlank()) {
@@ -98,6 +101,7 @@ public class UsuarioServicio {
         if (id.equals(sesion.id())) {
             throw new ConflictoException("No puedes eliminar tu propia cuenta.");
         }
+        verificarQueNoEsElUltimoAdmin(usuario);
         if (boletaRepositorio.existsByUsuarioId(id)) {
             throw new ConflictoException("No se puede eliminar a " + usuario.getNombre() + " porque tiene boletas registradas.");
         }
@@ -141,6 +145,20 @@ public class UsuarioServicio {
         usuario.setRegion(region);
         usuario.setComuna(comuna);
         usuario.setDireccion(direccion.trim());
+    }
+
+    /** Un Administrador no puede cambiar su propio tipo ni dejar el sistema sin Administradores. */
+    private void verificarCambioDeTipo(Usuario usuario, UsuarioSesion sesion) {
+        if (usuario.getId().equals(sesion.id())) {
+            throw new ConflictoException("No puedes cambiar tu propio tipo de usuario.");
+        }
+        verificarQueNoEsElUltimoAdmin(usuario);
+    }
+
+    private void verificarQueNoEsElUltimoAdmin(Usuario usuario) {
+        if (Usuario.ADMINISTRADOR.equals(usuario.getTipo()) && usuarioRepositorio.countByTipo(Usuario.ADMINISTRADOR) <= 1) {
+            throw new ConflictoException("Debe quedar al menos un Administrador en el sistema.");
+        }
     }
 
     private void verificarAdminOMismoUsuario(Long id, UsuarioSesion sesion) {
