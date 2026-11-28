@@ -64,6 +64,14 @@ class AuthYPermisosIntegracionTest {
     }
 
     @Test
+    void loginAceptaCorreoConMayusculasYEspacios() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"correo\": \"  Admin@DUOC.cl \", \"clave\": \"admin123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.usuario.correo", is("admin@duoc.cl")));
+    }
+
+    @Test
     void loginConClaveIncorrectaDa401() throws Exception {
         mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"correo\": \"admin@duoc.cl\", \"clave\": \"otra\"}"))
@@ -129,6 +137,31 @@ class AuthYPermisosIntegracionTest {
     }
 
     @Test
+    void editarProductoConVersionViejaDa409() throws Exception {
+        String token = login("admin@duoc.cl", "admin123").get("accessToken").asText();
+        JsonNode producto = objectMapper.readTree(mockMvc.perform(get("/api/v1/productos/2"))
+                .andReturn().getResponse().getContentAsString());
+        long version = producto.get("version").asLong();
+        String cuerpo = """
+                {"codigo": "SER-002", "nombre": "Corte degradado", "categoria": "Cortes", "descripcion": "Editado",
+                 "duracion": 45, "precio": 7000, "precioOferta": null, "stock": 30, "stockCritico": 6,
+                 "imagen": "/img/servicios/degradado.jpg", "version": %d}
+                """;
+
+        // Primera edicion con la version vigente: OK y la version sube
+        mockMvc.perform(put("/api/v1/productos/2").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo.formatted(version)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version", is((int) version + 1)));
+
+        // Segunda edicion con la version que ya no es la vigente: 409
+        mockMvc.perform(put("/api/v1/productos/2").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo.formatted(version)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje", is("El servicio fue modificado por otra persona. Recarga y vuelve a intentar.")));
+    }
+
+    @Test
     void productoConDatosInvalidosDa400ConErroresPorCampo() throws Exception {
         String token = login("admin@duoc.cl", "admin123").get("accessToken").asText();
         mockMvc.perform(post("/api/v1/productos").header("Authorization", "Bearer " + token)
@@ -182,6 +215,35 @@ class AuthYPermisosIntegracionTest {
 
         mockMvc.perform(get("/api/v1/productos/1"))
                 .andExpect(jsonPath("$.stock", is(38)));
+    }
+
+    @Test
+    void cantidadMayorA99Da400() throws Exception {
+        String token = login("cliente@gmail.com", "cliente1").get("accessToken").asText();
+        mockMvc.perform(post("/api/v1/boletas").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(compraCon("[{\"productoId\": 1, \"cantidad\": 100}]")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores['items[0].cantidad']", notNullValue()));
+    }
+
+    @Test
+    void cantidadesGigantesDelMismoProductoDan400() throws Exception {
+        String token = login("cliente@gmail.com", "cliente1").get("accessToken").asText();
+        String items = "[{\"productoId\": 1, \"cantidad\": 2147483647}, {\"productoId\": 1, \"cantidad\": 2147483647}]";
+        mockMvc.perform(post("/api/v1/boletas").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(compraCon(items)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/productos/1")).andExpect(jsonPath("$.stock", is(40)));
+    }
+
+    @Test
+    void sumaDeItemsSobre99Da400() throws Exception {
+        String token = login("cliente@gmail.com", "cliente1").get("accessToken").asText();
+        String items = "[{\"productoId\": 1, \"cantidad\": 60}, {\"productoId\": 1, \"cantidad\": 40}]";
+        mockMvc.perform(post("/api/v1/boletas").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(compraCon(items)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores.items", is("Se pueden comprar hasta 99 unidades de cada servicio.")));
     }
 
     // ---------- refresh ----------
@@ -302,6 +364,14 @@ class AuthYPermisosIntegracionTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(respuesta);
+    }
+
+    private String compraCon(String items) {
+        return """
+                {"cliente": {"nombre": "Matías", "apellidos": "González Rojas", "correo": "cliente@gmail.com",
+                             "region": "Valparaíso", "comuna": "Viña del Mar", "calle": "Calle 5 Norte 220"},
+                 "items": %s, "tarjeta": "4111111111111111"}
+                """.formatted(items);
     }
 
     private ResultActions refrescar(String refreshToken) throws Exception {
