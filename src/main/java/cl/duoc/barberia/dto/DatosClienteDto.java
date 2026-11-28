@@ -21,9 +21,11 @@ public record DatosClienteDto(
         String correo,
 
         @NotBlank(message = "La región es obligatoria.")
+        @Size(max = 100, message = "La región puede tener hasta 100 caracteres.")
         String region,
 
         @NotBlank(message = "La comuna es obligatoria.")
+        @Size(max = 100, message = "La comuna puede tener hasta 100 caracteres.")
         String comuna,
 
         @NotBlank(message = "La calle y el número son obligatorios.")
@@ -35,6 +37,11 @@ public record DatosClienteDto(
 
         @Size(max = 500, message = "Las indicaciones pueden tener hasta 500 caracteres.")
         String indicaciones) {
+
+    /** Normaliza el correo antes de validarlo y guardarlo. */
+    public DatosClienteDto {
+        correo = Patrones.normalizarCorreo(correo);
+    }
 
     public DatosCliente aEntidad() {
         DatosCliente cliente = new DatosCliente();

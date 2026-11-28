@@ -8,4 +8,9 @@ public record LoginRequest(
 
         @NotBlank(message = "La contraseña es obligatoria.")
         String clave) {
+
+    /** Normaliza el correo antes de validarlo y guardarlo. */
+    public LoginRequest {
+        correo = Patrones.normalizarCorreo(correo);
+    }
 }

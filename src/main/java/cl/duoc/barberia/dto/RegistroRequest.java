@@ -32,12 +32,19 @@ public record RegistroRequest(
         LocalDate fechaNacimiento,
 
         @NotBlank(message = "La región es obligatoria.")
+        @Size(max = 100, message = "La región puede tener hasta 100 caracteres.")
         String region,
 
         @NotBlank(message = "La comuna es obligatoria.")
+        @Size(max = 100, message = "La comuna puede tener hasta 100 caracteres.")
         String comuna,
 
         @NotBlank(message = "La dirección es obligatoria.")
         @Size(max = 300, message = "La dirección puede tener hasta 300 caracteres.")
         String direccion) {
+
+    /** Normaliza el correo antes de validarlo y guardarlo. */
+    public RegistroRequest {
+        correo = Patrones.normalizarCorreo(correo);
+    }
 }

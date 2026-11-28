@@ -10,4 +10,12 @@ public final class Patrones {
 
     private Patrones() {
     }
+
+    /**
+     * Quita espacios y pasa a minusculas: " Admin@Duoc.CL " -> "admin@duoc.cl".
+     * Se llama desde el constructor de los records, ANTES de que Bean Validation revise el @Pattern.
+     */
+    public static String normalizarCorreo(String correo) {
+        return correo == null ? null : correo.trim().toLowerCase();
+    }
 }
