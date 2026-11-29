@@ -63,9 +63,15 @@ La API queda en `http://localhost:8080`.
 | `DB_URL` | `jdbc:mysql://localhost:3306/barberia_rh?createDatabaseIfNotExist=true...` | Conexión a la base |
 | `DB_USUARIO` | `root` | Usuario de MySQL |
 | `DB_CLAVE` | (vacía) | Contraseña de MySQL |
-| `JWT_SECRETO` | clave de desarrollo | Clave para firmar los JWT (HS256, mínimo 32 caracteres). **En producción hay que cambiarla.** |
+| `JWT_SECRETO` | clave de desarrollo | Clave para firmar los JWT (HS256, mínimo 32 caracteres). Ver abajo. |
 | `CORS_ORIGEN` | `http://localhost:3000` | Origen permitido del frontend |
 | `PORT` | `8080` | Puerto |
+
+**Clave JWT.** Si no defines `JWT_SECRETO`, la API arranca igual con una clave de desarrollo que está
+escrita en el código (así se puede correr sin configurar nada) y muestra al iniciar un aviso
+`WARN ... JWT: se esta usando la clave de DESARROLLO`. Como esa clave es pública, cualquiera podría
+firmar tokens válidos: **antes de publicar la API hay que definir `JWT_SECRETO`** con un valor propio
+de 32 caracteres o más, por ejemplo `JWT_SECRETO=$(openssl rand -base64 48)`.
 
 Nota: al arrancar con MariaDB de XAMPP, Hibernate muestra la advertencia `HHH000511: The 5.5.5 version ... is no longer supported`.
 Es porque el driver de MySQL ve a MariaDB 10.4 como versión "5.5.5"; no afecta a este proyecto.
@@ -91,6 +97,14 @@ Para probar rutas protegidas: ejecuta `POST /api/v1/auth/login`, copia el `acces
 - Sin sesiones: cada petición manda `Authorization: Bearer <accessToken>`.
 - `accessToken` dura 15 minutos; `refreshToken` dura 7 días y solo sirve en `/api/v1/auth/refresh`.
   El claim `uso` (`access` / `refresh`) impide usar uno en lugar del otro.
+- **Rotación**: cada `refreshToken` sirve **una sola vez**. `/auth/refresh` entrega un `accessToken` y un
+  `refreshToken` nuevos; el usado deja de servir (401). El frontend debe guardar siempre el último y no
+  pedir dos refresh a la vez.
+- **Revocación**: el usuario tiene una columna `version_token` y el refresh lleva esa versión. Al hacer
+  `POST /auth/logout`, al cambiar la clave o al renovar, la versión sube y los refresh anteriores dejan de servir.
+  Consecuencia: hay **una sesión renovable por usuario**; si entra desde dos navegadores, el primero que renueve
+  deja al otro con un refresh inválido y tendrá que volver a iniciar sesión.
+- El `accessToken` no se guarda en la base: después del logout sigue sirviendo hasta que vence (máximo 15 minutos).
 - Roles: **ADMIN** puede todo; **VENDEDOR** solo lee servicios y boletas; **CLIENTE** ve el catálogo,
   compra, ve sus propias boletas y ve/edita su propio perfil.
 - `401` = no hay token o no sirve. `403` = el token es válido pero el rol no alcanza.
@@ -102,13 +116,14 @@ Todas las rutas empiezan con `/api/v1`. "Público" = no necesita token.
 | Método | Ruta | Rol | Qué hace |
 |--------|------|-----|----------|
 | POST | `/auth/login` | Público | Login. Devuelve `accessToken`, `refreshToken`, `tipoToken`, `expiraEn` y `usuario` |
-| POST | `/auth/refresh` | Público | Recibe `{refreshToken}` y entrega un `accessToken` nuevo |
+| POST | `/auth/refresh` | Público | Recibe `{refreshToken}` y entrega un `accessToken` y un `refreshToken` nuevos (el usado deja de servir) |
+| POST | `/auth/logout` | Cualquier usuario con token | Invalida los refresh token del usuario (204) |
 | POST | `/auth/registro` | Público | Crea un usuario tipo Cliente (201) |
 | GET | `/auth/yo` | Cualquier usuario con token | Datos del usuario del token |
 | GET | `/productos` | Público | Lista de servicios |
 | GET | `/productos/{id}` | Público | Detalle de un servicio |
 | POST | `/productos` | ADMIN | Crea un servicio (201) |
-| PUT | `/productos/{id}` | ADMIN | Reemplaza un servicio |
+| PUT | `/productos/{id}` | ADMIN | Reemplaza un servicio. Si se envía `version` y no es la actual: 409 |
 | DELETE | `/productos/{id}` | ADMIN | Borra un servicio (204; 409 si está en boletas) |
 | GET | `/categorias` | Público | Lista de categorías |
 | GET | `/categorias/{id}` | Público | Detalle de una categoría |
@@ -118,25 +133,34 @@ Todas las rutas empiezan con `/api/v1`. "Público" = no necesita token.
 | GET | `/usuarios` | ADMIN | Lista de usuarios |
 | GET | `/usuarios/{id}` | ADMIN, o CLIENTE si es su propio id | Detalle de un usuario |
 | POST | `/usuarios` | ADMIN | Crea un usuario de cualquier tipo (201) |
-| PUT | `/usuarios/{id}` | ADMIN, o CLIENTE si es su propio id | Edita un usuario (clave vacía = no cambiarla; solo ADMIN cambia el tipo) |
-| DELETE | `/usuarios/{id}` | ADMIN | Borra un usuario (204; 409 si tiene boletas o es tu propia cuenta) |
+| PUT | `/usuarios/{id}` | ADMIN, o CLIENTE si es su propio id | Edita un usuario (clave vacía = no cambiarla; solo ADMIN cambia el tipo de otros) |
+| DELETE | `/usuarios/{id}` | ADMIN | Borra un usuario (204; 409 si tiene boletas, es tu propia cuenta o es el último Administrador) |
 | GET | `/boletas` | ADMIN, VENDEDOR, CLIENTE | ADMIN/VENDEDOR: todas (filtro opcional `?usuarioId=`). CLIENTE: solo las suyas |
 | GET | `/boletas/{id}` | ADMIN, VENDEDOR, CLIENTE | Detalle (CLIENTE: 403 si no es suya) |
 | POST | `/boletas` | ADMIN, CLIENTE | Registra una compra (201) |
 | PATCH | `/boletas/{id}` | ADMIN | Cambia el estado: `{"estado": "Pagada" \| "Atendida" \| "Rechazada"}` |
-| DELETE | `/boletas/{id}` | ADMIN | Borra una boleta y su detalle (204) |
+| DELETE | `/boletas/{id}` | ADMIN | Borra una boleta y su detalle (204). Si no estaba Rechazada, devuelve su stock |
 
 ### Reglas de negocio (en los servicios)
 
 - **Compra** (`POST /boletas`): el servidor toma el precio vigente de cada servicio (`precioOferta` si existe, si no `precio`),
   calcula el total y descuenta el stock en una sola transacción (bloqueando las filas de los productos).
-  Rechaza con 400 las cantidades ≤ 0 y con 404 los productos que no existen.
+  Rechaza con 400 las cantidades ≤ 0 o mayores a 99 por servicio (sumando si el servicio se repite)
+  y con 404 los productos que no existen.
+- **Número de boleta**: siempre `10000 + id` (id 1 → 10001). Se asigna en la misma transacción después de
+  insertar, así dos compras simultáneas nunca reciben el mismo número.
 - **Pago simulado** (igual que el frontend): si falta stock o la tarjeta es `4000000000000002`, la boleta se guarda
   con estado `Rechazada` y un `motivo`, y no se descuenta stock. La respuesta es 201 igual, para que el frontend
   pueda mostrar `/compra/error/{id}`.
-- **Cambio de estado**: pasar a `Rechazada` devuelve el stock; salir de `Rechazada` lo vuelve a descontar (409 si ya no alcanza).
+- **Cambio de estado**: la boleta se lee bloqueada (`SELECT ... FOR UPDATE`). Pasar a `Rechazada` devuelve el stock
+  y deja el motivo "Rechazada por el administrador."; salir de `Rechazada` lo vuelve a descontar (409 si ya no alcanza)
+  y limpia el motivo. El `motivo` se recorta a 255 caracteres.
+- **Edición de servicios**: cada servicio tiene `version` (bloqueo optimista con `@Version`). Si el panel envía la
+  `version` que leyó y alguien cambió el servicio entre medio (otra edición o una compra que descontó stock),
+  el PUT responde 409 "El servicio fue modificado por otra persona. Recarga y vuelve a intentar.".
 - **Usuarios**: RUN chileno con dígito verificador, correo único (409), RUN único (409), correo `@duoc.cl`,
-  `@profesor.duoc.cl` o `@gmail.com`, clave de 4 a 10 caracteres.
+  `@profesor.duoc.cl` o `@gmail.com` (se quitan espacios y se pasa a minúsculas antes de validar), clave de 4 a 10 caracteres.
+  Un Administrador no puede cambiar su propio tipo y siempre debe quedar al menos un Administrador (409).
 - **Categorías**: no se puede borrar una categoría con servicios (409).
 
 ### Ejemplos de JSON
@@ -177,12 +201,15 @@ Las pruebas usan H2 en memoria (perfil `test`), así que **no necesitan MySQL en
 ```
 
 - `BoletaServicioTest` (Mockito): descuento de stock, total con precio de oferta, stock insuficiente, tarjeta rechazada,
-  cantidad 0, producto inexistente, cambio de estado y boleta ajena.
-- `UsuarioServicioTest` (Mockito): RUN inválido, correo duplicado, registro con clave cifrada, cliente que intenta cambiar su tipo o editar a otro.
+  cantidad 0, límite de 99 y desborde, producto inexistente, motivo recortado, cambio de estado (ida y vuelta),
+  eliminar con devolución de stock y boleta ajena.
+- `UsuarioServicioTest` (Mockito): RUN inválido, correo duplicado, registro con clave cifrada, cliente que intenta cambiar
+  su tipo o editar a otro, admin que cambia su propio tipo, último Administrador, cambio de clave que revoca tokens.
 - `ValidadorRunTest`: RUN válidos e inválidos.
-- `JwtServicioTest`: firma HS256 y que un refresh token no sirva como access token (ni al revés).
+- `JwtServicioTest`: firma HS256, token vencido, token firmado con otra clave y que un refresh token no sirva como access (ni al revés).
 - `AuthYPermisosIntegracionTest` (MockMvc): login correcto e incorrecto, 401 sin token, 403 del vendedor al crear un servicio,
-  admin crea un servicio, refresh, compra de un cliente que baja el stock, registro.
+  admin crea un servicio, PUT con `version` vieja (409), refresh con rotación, logout, cambio de clave que invalida el refresh,
+  compra de un cliente que baja el stock, cantidad 100 (400), registro.
 
 ## Estructura
 
