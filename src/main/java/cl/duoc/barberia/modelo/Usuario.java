@@ -7,11 +7,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * Tabla USUARIO: administradores, vendedores y clientes.
  * La clave se guarda siempre cifrada con BCrypt.
+ * Con @DynamicUpdate el UPDATE solo escribe las columnas que cambiaron: asi, editar el perfil
+ * no puede pisar version_token si al mismo tiempo se renovo el token o se cerro la sesion.
  */
+@DynamicUpdate
 @Entity
 @Table(name = "usuario")
 public class Usuario {

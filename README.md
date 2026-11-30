@@ -28,6 +28,12 @@ Autor: Felipe Riquelme Montt.
 Al iniciar por primera vez, si la base está vacía, se cargan los datos de `src/main/resources/datos_prueba.json`
 (los mismos del frontend): 3 categorías, 7 servicios, 4 usuarios y 2 boletas.
 
+> **Si ya tenías una base `barberia_rh` de una versión anterior, bórrala antes de arrancar**
+> (`C:\xampp\mysql\bin\mysql.exe -u root -e "DROP DATABASE barberia_rh"` o desde phpMyAdmin).
+> `ddl-auto=update` agrega columnas nuevas pero no cambia las que ya existen (por ejemplo `boleta.numero`
+> pasó a aceptar NULL un instante y `producto.version` es nueva), así que con una base vieja las compras fallan.
+> La base se vuelve a crear sola con los datos de prueba.
+
 ### Modelo relacional
 
 ```
